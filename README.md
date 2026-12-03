@@ -6,6 +6,18 @@ A small HTTP relay that sends a Wake-on-LAN magic packet when it receives an
 authenticated request. Built as a trigger target for Home Assistant, but it is
 plain HTTP and works with anything that can issue a `POST`.
 
+| Architecture | Available |
+| :----: | :----: |
+| amd64 | ✅ |
+| arm64 | ✅ |
+
+| Tag | Description |
+| :----: | --- |
+| `1.2.3` | A specific release |
+| `1.2` | Latest patch of a minor version |
+| `latest` | Latest release |
+| `sha-<commit>` | The build of one commit |
+
 The container runs with `network_mode: host` on a Docker host that sits in the
 same layer 2 segment as the machine to be woken, so the UDP broadcast reaches
 the target without macvlan or bridge gymnastics.
@@ -265,7 +277,7 @@ rejection.
 
 ```bash
 python -m venv .venv && . .venv/bin/activate
-pip install -r requirements.txt pytest
+pip install -r requirements-dev.txt
 pytest
 ```
 

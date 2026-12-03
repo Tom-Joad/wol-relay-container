@@ -29,7 +29,7 @@ runs the relay as that unprivileged user, with all capabilities dropped but
 
 ## Supply chain
 
-Images are built by GitHub Actions. Third-party actions are pinned to commit
+Images are built by GitHub Actions from version tags only. Third-party actions are pinned to commit
 SHAs. Dependencies are checked with `pip-audit`, and the repository is scanned
 with `gitleaks`. Images are scanned with Trivy and signed keylessly with
 cosign. To verify an image:
