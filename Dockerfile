@@ -30,6 +30,8 @@ WORKDIR /app
 # libraries it bundles (urllib3, msgpack, ...) out of the image and out of
 # vulnerability scans.
 COPY requirements.txt ./
+# The ARG reaches the RUN steps of the build only: no update ping from pip.
+ARG PIP_DISABLE_PIP_VERSION_CHECK=1
 RUN pip install --no-cache-dir --requirement requirements.txt \
  && pip uninstall --yes pip
 

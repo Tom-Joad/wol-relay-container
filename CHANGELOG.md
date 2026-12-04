@@ -6,6 +6,8 @@ All notable changes to this project are listed here. Versions follow
 ## [3.1.4] - 2026-12-04
 
 ### Changed
+- The container image no longer lets pip check for a newer pip version during
+  the build (no update ping).
 - Dependabot waits 7 days after a release before it proposes it and opens
   one grouped pull request per ecosystem.
 - The Trivy scan runs in a job of its own with read-only access and a pinned
