@@ -3,6 +3,15 @@
 All notable changes to this project are listed here. Versions follow
 [semantic versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- Dependabot waits 7 days after a release before it proposes it and opens
+  one grouped pull request per ecosystem.
+- The Trivy scan runs in a job of its own with read-only access and a pinned
+  Trivy version; a manual run on `main` publishes `sha-<commit>` and no
+  longer `latest`, which comes with release tags only.
+
 ## [3.1.3] - 2026-12-01
 
 ### Security
