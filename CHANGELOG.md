@@ -3,6 +3,11 @@
 All notable changes to this project are listed here. Versions follow
 [semantic versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Docs
+- Plainer wording in the README.
+
 ## [3.1.4] - 2026-12-04
 
 ### Changed
