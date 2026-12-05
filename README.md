@@ -22,8 +22,8 @@ The container runs with `network_mode: host` on a Docker host that sits in the
 same layer 2 segment as the machine to be woken, so the UDP broadcast reaches
 the target without macvlan or bridge gymnastics.
 
-Everything environment-specific — the shared secret, the target MAC, the
-broadcast address, the ports — is supplied through environment variables at
+Everything environment-specific (the shared secret, the target MAC, the
+broadcast address, the ports) is supplied through environment variables at
 runtime. The repository contains no real values.
 
 ## Endpoints
@@ -55,7 +55,7 @@ per-request overrides and pin the relay to its configured target.
 
 | Status | Meaning                                                        |
 | ------ | -------------------------------------------------------------- |
-| `200`  | Packet sent — body echoes `mac`, `broadcast` and `port`         |
+| `200`  | Packet sent; the body echoes `mac`, `broadcast` and `port`     |
 | `400`  | Body that isn't a JSON object (or sent without `Content-Type: application/json`), a key given twice, invalid MAC, or no target configured/supplied |
 | `401`  | Missing or wrong token (`/api/v1/wake` adds `WWW-Authenticate: Bearer`) |
 | `413`  | Request body larger than 4 KiB                                  |
@@ -113,7 +113,7 @@ docker mods): the relay is stateless, and the small Alpine image keeps
 | `WOL_LOG_LEVEL`         | no       | `INFO`            | `DEBUG`, `INFO`, `WARNING` or `ERROR`                               |
 
 \* Either `WOL_TARGET_MAC` must be set or `WOL_ALLOW_BODY_MAC` must stay
-enabled — otherwise the relay has no way to learn a target and refuses to
+enabled; otherwise the relay has no way to learn a target and refuses to
 start. An invalid value in any variable (a token that is too short or has
 whitespace or non-ASCII characters around or in it, a `WOL_LISTEN_HOST` that
 isn't an IP address) also aborts startup with a logged reason rather than
@@ -126,7 +126,7 @@ address and port the relay listens on.
 cp .env.example .env
 ```
 
-Fill in `.env` — at minimum `WOL_AUTH_TOKEN` and `WOL_TARGET_MAC`. Generate a
+Fill in `.env`, at minimum `WOL_AUTH_TOKEN` and `WOL_TARGET_MAC`. Generate a
 token with:
 
 ```bash
@@ -168,8 +168,8 @@ cosign verify ghcr.io/tom-joad/wol-relay-container:latest \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-The pipeline runs the test suite, a `pip-audit` dependency check and a gitleaks
-secret scan first — nothing reaches the registry unless all three pass. The
+The pipeline first runs the test suite, a `pip-audit` dependency check and a
+gitleaks secret scan; nothing reaches the registry unless all three pass. The
 built image is then scanned with Trivy, in report-only mode so a fresh
 base-image CVE cannot block a fix from shipping.
 
@@ -248,7 +248,7 @@ A template is in [unraid/](unraid/): see [README-UNRAID.md](unraid/README-UNRAID
 
 One JSON object per line on stdout, so `docker logs` stays greppable and
 machine-readable. Time stamps are local time with a UTC offset according to
-`TZ` (`Z` for UTC). The auth token is never logged — neither on success nor on
+`TZ` (`Z` for UTC). The auth token is never logged, neither on success nor on
 rejection.
 
 ```json
@@ -302,4 +302,4 @@ privately, see [SECURITY.md](SECURITY.md).
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE).
