@@ -3,7 +3,7 @@
 All notable changes to this project are listed here. Versions follow
 [semantic versioning](https://semver.org/).
 
-## [Unreleased]
+## [3.1.5] - 2026-12-06
 
 ### Docs
 - Plainer wording in the README.
@@ -244,6 +244,7 @@ a change that needs action when upgrading only comes with a new major version.
 - CI: actions updated to their Node 24 releases; the test job gets
   `pull-requests: read` so gitleaks works on pull requests.
 
+[3.1.5]: https://github.com/Tom-Joad/wol-relay-container/compare/v3.1.4...v3.1.5
 [3.1.4]: https://github.com/Tom-Joad/wol-relay-container/compare/v3.1.3...v3.1.4
 [3.1.3]: https://github.com/Tom-Joad/wol-relay-container/compare/v3.1.2...v3.1.3
 [3.1.2]: https://github.com/Tom-Joad/wol-relay-container/compare/v3.1.1...v3.1.2
