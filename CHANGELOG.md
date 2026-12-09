@@ -3,6 +3,12 @@
 All notable changes to this project are listed here. Versions follow
 [semantic versioning](https://semver.org/).
 
+## [3.1.6] - 2026-12-09
+
+### Security
+- Security updates of the distribution packages, picked up by rebuilding the image:
+  - `sqlite-libs` 3.54.1-r0 (CVE-2026-119373, CVE-2026-119374, CVE-2026-119379)
+
 ## [3.1.5] - 2026-12-06
 
 ### Docs
@@ -244,6 +250,7 @@ a change that needs action when upgrading only comes with a new major version.
 - CI: actions updated to their Node 24 releases; the test job gets
   `pull-requests: read` so gitleaks works on pull requests.
 
+[3.1.6]: https://github.com/Tom-Joad/wol-relay-container/compare/v3.1.5...v3.1.6
 [3.1.5]: https://github.com/Tom-Joad/wol-relay-container/compare/v3.1.4...v3.1.5
 [3.1.4]: https://github.com/Tom-Joad/wol-relay-container/compare/v3.1.3...v3.1.4
 [3.1.3]: https://github.com/Tom-Joad/wol-relay-container/compare/v3.1.2...v3.1.3
