@@ -37,7 +37,7 @@ runtime. The repository contains no real values.
 `/api/v1/wake` and `/wol` do the same and take the same token
 (`WOL_AUTH_TOKEN`); each path accepts only its own header. `/wol` stays for
 existing callers; new callers should use `/api/v1/wake`. A caller can move
-from one to the other at any time, nothing on the relay changes.
+from one to the other at any time without any change on the relay.
 
 Both accept an optional JSON body. Without one, the magic packet goes
 to `WOL_TARGET_MAC`:
