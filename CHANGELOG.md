@@ -3,6 +3,13 @@
 All notable changes to this project are listed here. Versions follow
 [semantic versioning](https://semver.org/).
 
+## [3.1.7] - 2026-12-17
+
+### Security
+- Security updates of the distribution packages, picked up by rebuilding the image:
+  - `busybox` 1.37.0-r34 (CVE-2026-38753, CVE-2026-38754)
+  - `sqlite-libs` 3.54.1-r1 (CVE-2026-119586)
+
 ## [3.1.6] - 2026-12-09
 
 ### Security
@@ -250,6 +257,7 @@ a change that needs action when upgrading only comes with a new major version.
 - CI: actions updated to their Node 24 releases; the test job gets
   `pull-requests: read` so gitleaks works on pull requests.
 
+[3.1.7]: https://github.com/Tom-Joad/wol-relay-container/compare/v3.1.6...v3.1.7
 [3.1.6]: https://github.com/Tom-Joad/wol-relay-container/compare/v3.1.5...v3.1.6
 [3.1.5]: https://github.com/Tom-Joad/wol-relay-container/compare/v3.1.4...v3.1.5
 [3.1.4]: https://github.com/Tom-Joad/wol-relay-container/compare/v3.1.3...v3.1.4
