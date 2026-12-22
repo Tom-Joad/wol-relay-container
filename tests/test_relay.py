@@ -462,6 +462,35 @@ def test_main_refuses_to_run_as_root(monkeypatch, capsys, call):
     assert '"event":"config_invalid"' in capsys.readouterr().out
 
 
+def test_user_without_a_group_is_told_to_name_one(monkeypatch, capsys):
+    """docker run --user 1000 runs with group 0, where PUID/PGID don't help."""
+    import app as app_module
+
+    monkeypatch.setattr("app.os.geteuid", lambda: 1000)
+    monkeypatch.setattr("app.os.getegid", lambda: 0)
+    with pytest.raises(SystemExit):
+        app_module.main()
+    assert "--user 1000:1000" in capsys.readouterr().out
+
+
+def test_a_taken_port_is_one_log_line(monkeypatch, capsys):
+    import app as app_module
+
+    monkeypatch.setattr("app.os.geteuid", lambda: 1000)
+    monkeypatch.setattr("app.os.getegid", lambda: 1000)
+    with socket.create_server(("127.0.0.1", 0)) as taken:
+        port = taken.getsockname()[1]
+        monkeypatch.setenv("WOL_AUTH_TOKEN", TOKEN)
+        monkeypatch.setenv("WOL_LISTEN_HOST", "127.0.0.1")
+        monkeypatch.setenv("WOL_LISTEN_PORT", str(port))
+        with pytest.raises(SystemExit) as stopped:
+            app_module.main()
+    assert stopped.value.code == 1
+    last = capsys.readouterr().out.splitlines()[-1]
+    assert '"event":"listen_failed"' in last
+    assert f"127.0.0.1:{port}" in last
+
+
 def _fail(client, count, address="10.0.0.1"):
     return [
         client.post(

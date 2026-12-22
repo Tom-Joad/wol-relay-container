@@ -94,8 +94,9 @@ docker run -d --name wol-relay --restart unless-stopped \
 
 The container starts as root only so the entrypoint can switch to `PUID:PGID`;
 the relay itself never runs as root, and `PUID`/`PGID` of `0` abort the start.
-Started with `--user`, the container runs as that user and ignores both. This
-image deliberately does not use the linuxserver.io base image (s6-overlay,
+Started with `--user`, the container runs as that user and ignores both; name
+a group too (`--user 1000:1000`), or Docker picks group `0`, which aborts the
+start as well. This image deliberately does not use the linuxserver.io base image (s6-overlay,
 docker mods): the relay is stateless, and the small Alpine image keeps
 `read_only` and a minimal set of capabilities.
 
@@ -117,7 +118,8 @@ enabled; otherwise the relay has no way to learn a target and refuses to
 start. An invalid value in any variable (a token that is too short or has
 whitespace or non-ASCII characters around or in it, a `WOL_LISTEN_HOST` that
 isn't an IP address) also aborts startup with a logged reason rather than
-failing on the first request. The container's health check asks on the
+failing on the first request; so does a listen address or port that is
+already taken (`listen_failed`). The container's health check asks on the
 address and port the relay listens on.
 
 ## Deployment

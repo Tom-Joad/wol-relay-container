@@ -6,6 +6,7 @@ from environment variables at runtime. Nothing is hardcoded.
 
 from __future__ import annotations
 
+import errno
 import hmac
 import ipaddress
 import json
@@ -57,6 +58,10 @@ THROTTLE_MAX_ADDRESSES = 4096
 # for 10 s is closed, checked every 5 s.
 CHANNEL_TIMEOUT_SECONDS = 10
 CLEANUP_INTERVAL_SECONDS = 5
+
+# What binding the listen address fails with: port taken, address not on this
+# host, port below 1024 without the privilege.
+LISTEN_ERRORS = frozenset({errno.EADDRINUSE, errno.EADDRNOTAVAIL, errno.EACCES})
 
 
 class ConfigError(RuntimeError):
@@ -422,8 +427,15 @@ def main() -> None:
     try:
         # The entrypoint refuses IDs that would be root; this checks the
         # outcome, so a way past that check still can't run the relay as root.
-        if os.geteuid() == 0 or os.getegid() == 0:
+        if os.geteuid() == 0:
             raise ConfigError("refusing to run the relay as root: set PUID and PGID to a non-zero ID")
+        if os.getegid() == 0:
+            # docker run --user 1000 without a group: Docker picks group 0,
+            # and PUID/PGID have no effect.
+            raise ConfigError(
+                "refusing to run the relay with the root group: with --user name a "
+                "non-zero group as well (--user 1000:1000), otherwise set PGID to a non-zero ID"
+            )
         config = Config.from_env()
     except ConfigError as exc:
         logging_setup.configure("INFO")
@@ -445,15 +457,24 @@ def main() -> None:
         },
     )
     logging_setup.configure(config.log_level)
-    serve(
-        create_app(config),
-        host=config.listen_host,
-        port=config.listen_port,
-        ident="wol-relay",
-        max_request_body_size=MAX_BODY_BYTES,
-        channel_timeout=CHANNEL_TIMEOUT_SECONDS,
-        cleanup_interval=CLEANUP_INTERVAL_SECONDS,
-    )
+    try:
+        serve(
+            create_app(config),
+            host=config.listen_host,
+            port=config.listen_port,
+            ident="wol-relay",
+            max_request_body_size=MAX_BODY_BYTES,
+            channel_timeout=CHANNEL_TIMEOUT_SECONDS,
+            cleanup_interval=CLEANUP_INTERVAL_SECONDS,
+        )
+    except OSError as exc:
+        if exc.errno not in LISTEN_ERRORS:
+            raise
+        LOG.error(
+            "listen_failed",
+            extra={"listen": f"{config.listen_host}:{config.listen_port}", "reason": exc.strerror},
+        )
+        raise SystemExit(1) from exc
 
 
 if __name__ == "__main__":
