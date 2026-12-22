@@ -6,6 +6,7 @@ from environment variables at runtime. Nothing is hardcoded.
 
 from __future__ import annotations
 
+import errno
 import hmac
 import ipaddress
 import json
@@ -18,6 +19,7 @@ from collections import deque
 from dataclasses import dataclass
 
 from flask import Flask, jsonify, request
+from waitress.channel import HTTPChannel
 from werkzeug.exceptions import HTTPException
 
 import logging_setup
@@ -25,7 +27,7 @@ from wol import normalize_mac, send_magic_packet
 
 LOG = logging.getLogger("wol-relay")
 
-VERSION = "3.1.8"
+VERSION = "3.2.0"
 
 AUTH_HEADER = "X-Auth-Token"
 
@@ -57,6 +59,14 @@ THROTTLE_MAX_ADDRESSES = 4096
 # for 10 s is closed, checked every 5 s.
 CHANNEL_TIMEOUT_SECONDS = 10
 CLEANUP_INTERVAL_SECONDS = 5
+
+# A client that sends a byte every few seconds is never quiet, so a connection
+# is also closed at this age, unless a request is being answered.
+CONNECTION_MAX_SECONDS = 20
+
+# What binding the listen address fails with: port taken, address not on this
+# host, port below 1024 without the privilege.
+LISTEN_ERRORS = frozenset({errno.EADDRINUSE, errno.EADDRNOTAVAIL, errno.EACCES})
 
 
 class ConfigError(RuntimeError):
@@ -250,6 +260,40 @@ class FailureThrottle:
             self._announced.discard(oldest)
 
 
+def throttle_key(address: str) -> str:
+    """What wrong tokens are counted for: an IPv4 address or an IPv6 /64.
+
+    An IPv6 host picks its addresses within its /64 freely, so counting single
+    ones would never lock it out.
+    """
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return address
+    if ip.version == 4:
+        return address
+    if ip.ipv4_mapped:  # ::ffff:192.168.1.20: one /64 would hold all of IPv4
+        return str(ip.ipv4_mapped)
+    return str(ipaddress.IPv6Network((int(ip), 64), strict=False))
+
+
+class RelayChannel(HTTPChannel):
+    """A waitress connection whose activity stops counting with age.
+
+    Waitress closes connections by their last activity only. Capping that
+    value makes its cleanup close one after ``CONNECTION_MAX_SECONDS``, too.
+    """
+
+    @property
+    def last_activity(self) -> float:
+        newest = self.creation_time + CONNECTION_MAX_SECONDS - CHANNEL_TIMEOUT_SECONDS
+        return min(self._last_activity, newest)
+
+    @last_activity.setter
+    def last_activity(self, value: float) -> None:
+        self._last_activity = value
+
+
 def create_app(config: Config | None = None) -> Flask:
     config = Config.from_env() if config is None else config
 
@@ -292,7 +336,8 @@ def create_app(config: Config | None = None) -> Flask:
 
     def wake(presented: str, path: str):
         client = request.remote_addr or "unknown"
-        retry_after, first = throttle.attempt(client)
+        key = throttle_key(client)
+        retry_after, first = throttle.attempt(key)
         if retry_after:
             if first:
                 LOG.warning("auth_throttled", extra={"client": client, "retry_after": retry_after})
@@ -302,7 +347,7 @@ def create_app(config: Config | None = None) -> Flask:
         if not _authorized(presented, config.auth_token):
             LOG.warning("auth_rejected", extra={"path": path, "client": client})
             return jsonify(error="unauthorized"), 401
-        throttle.succeeded(client)
+        throttle.succeeded(key)
 
         try:
             body = _read_body()
@@ -418,12 +463,22 @@ def health_url(config: Config) -> str:
 
 def main() -> None:
     from waitress import serve
+    from waitress.server import BaseWSGIServer
+
+    BaseWSGIServer.channel_class = RelayChannel  # serve() has no setting for it
 
     try:
         # The entrypoint refuses IDs that would be root; this checks the
         # outcome, so a way past that check still can't run the relay as root.
-        if os.geteuid() == 0 or os.getegid() == 0:
+        if os.geteuid() == 0:
             raise ConfigError("refusing to run the relay as root: set PUID and PGID to a non-zero ID")
+        if os.getegid() == 0:
+            # docker run --user 1000 without a group: Docker picks group 0,
+            # and PUID/PGID have no effect.
+            raise ConfigError(
+                "refusing to run the relay with the root group: with --user name a "
+                "non-zero group as well (--user 1000:1000), otherwise set PGID to a non-zero ID"
+            )
         config = Config.from_env()
     except ConfigError as exc:
         logging_setup.configure("INFO")
@@ -445,15 +500,24 @@ def main() -> None:
         },
     )
     logging_setup.configure(config.log_level)
-    serve(
-        create_app(config),
-        host=config.listen_host,
-        port=config.listen_port,
-        ident="wol-relay",
-        max_request_body_size=MAX_BODY_BYTES,
-        channel_timeout=CHANNEL_TIMEOUT_SECONDS,
-        cleanup_interval=CLEANUP_INTERVAL_SECONDS,
-    )
+    try:
+        serve(
+            create_app(config),
+            host=config.listen_host,
+            port=config.listen_port,
+            ident="wol-relay",
+            max_request_body_size=MAX_BODY_BYTES,
+            channel_timeout=CHANNEL_TIMEOUT_SECONDS,
+            cleanup_interval=CLEANUP_INTERVAL_SECONDS,
+        )
+    except OSError as exc:
+        if exc.errno not in LISTEN_ERRORS:
+            raise
+        LOG.error(
+            "listen_failed",
+            extra={"listen": f"{config.listen_host}:{config.listen_port}", "reason": exc.strerror},
+        )
+        raise SystemExit(1) from exc
 
 
 if __name__ == "__main__":

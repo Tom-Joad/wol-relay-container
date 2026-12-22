@@ -3,6 +3,24 @@
 All notable changes to this project are listed here. Versions follow
 [semantic versioning](https://semver.org/).
 
+## [3.2.0] - 2026-12-22
+
+### Security
+- A client without a token can no longer hold all connections by sending a
+  byte every few seconds: every connection is closed after 20 seconds.
+- Wrong tokens are counted per /64 network for IPv6 clients, so changing the
+  address no longer avoids the lock-out. Clients in the same /64 share one.
+- The Home Assistant example no longer turns off certificate checks, and the
+  `cosign verify` pattern in SECURITY.md is anchored.
+
+### Fixed
+- `docker stop` ends the relay right away and cleanly. Docker used to wait 10
+  seconds and then kill it.
+- A listen address or port that can't be used ends the start with one
+  `listen_failed` log line instead of a traceback.
+- `docker run --user 1000` without a group says what to change (`--user
+  1000:1000`).
+
 ## [3.1.8] - 2026-12-18
 
 ### Security

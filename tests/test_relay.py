@@ -1,7 +1,13 @@
 import dataclasses
 import logging
+import os
+import re
+import signal
 import socket
+import subprocess
+import sys
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -14,8 +20,10 @@ from app import (
     Config,
     ConfigError,
     FailureThrottle,
+    RelayChannel,
     create_app,
     health_url,
+    throttle_key,
 )
 from wol import build_magic_packet, normalize_mac
 
@@ -439,7 +447,11 @@ def test_the_healthcheck_fails_on_invalid_settings(monkeypatch):
 
 
 def test_main_passes_the_limits_to_waitress(monkeypatch):
+    from waitress.server import BaseWSGIServer
+
     import app as app_module
+
+    monkeypatch.setattr(BaseWSGIServer, "channel_class", None)  # restored after the test
 
     captured = {}
     monkeypatch.setattr("waitress.serve", lambda wsgi, **kwargs: captured.update(kwargs))
@@ -448,6 +460,7 @@ def test_main_passes_the_limits_to_waitress(monkeypatch):
     assert captured["max_request_body_size"] == MAX_BODY_BYTES
     assert captured["channel_timeout"] == CHANNEL_TIMEOUT_SECONDS
     assert captured["cleanup_interval"] == CLEANUP_INTERVAL_SECONDS
+    assert BaseWSGIServer.channel_class is RelayChannel
 
 
 @pytest.mark.parametrize("call", ["geteuid", "getegid"])
@@ -460,6 +473,67 @@ def test_main_refuses_to_run_as_root(monkeypatch, capsys, call):
     with pytest.raises(SystemExit):
         app_module.main()
     assert '"event":"config_invalid"' in capsys.readouterr().out
+
+
+def test_user_without_a_group_is_told_to_name_one(monkeypatch, capsys):
+    """docker run --user 1000 runs with group 0, where PUID/PGID don't help."""
+    import app as app_module
+
+    monkeypatch.setattr("app.os.geteuid", lambda: 1000)
+    monkeypatch.setattr("app.os.getegid", lambda: 0)
+    with pytest.raises(SystemExit):
+        app_module.main()
+    assert "--user 1000:1000" in capsys.readouterr().out
+
+
+def test_a_taken_port_is_one_log_line(monkeypatch, capsys):
+    import app as app_module
+
+    monkeypatch.setattr("app.os.geteuid", lambda: 1000)
+    monkeypatch.setattr("app.os.getegid", lambda: 1000)
+    with socket.create_server(("127.0.0.1", 0)) as taken:
+        port = taken.getsockname()[1]
+        monkeypatch.setenv("WOL_AUTH_TOKEN", TOKEN)
+        monkeypatch.setenv("WOL_LISTEN_HOST", "127.0.0.1")
+        monkeypatch.setenv("WOL_LISTEN_PORT", str(port))
+        with pytest.raises(SystemExit) as stopped:
+            app_module.main()
+    assert stopped.value.code == 1
+    last = capsys.readouterr().out.splitlines()[-1]
+    assert '"event":"listen_failed"' in last
+    assert f"127.0.0.1:{port}" in last
+
+
+def test_the_stop_signal_of_the_image_ends_the_relay_cleanly():
+    """As PID 1 only a handled signal works, so dying from it isn't enough."""
+    root = Path(__file__).resolve().parent.parent
+    match = re.search(r"^STOPSIGNAL (\w+)$", (root / "Dockerfile").read_text(), re.MULTILINE)
+    stop_signal = signal.Signals[match[1] if match else "SIGTERM"]  # Docker's default
+    with socket.create_server(("127.0.0.1", 0)) as free:
+        port = free.getsockname()[1]
+    process = subprocess.Popen(
+        [sys.executable, "-c", "import os, app; os.geteuid = os.getegid = lambda: 1000; app.main()"],
+        cwd=root,
+        env={
+            **os.environ,
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "WOL_AUTH_TOKEN": TOKEN,
+            "WOL_LISTEN_HOST": "127.0.0.1",
+            "WOL_LISTEN_PORT": str(port),
+        },
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        for line in process.stdout:
+            if "Serving on" in line:
+                break
+        process.send_signal(stop_signal)
+        assert process.wait(timeout=8) == 0
+    finally:
+        process.kill()
+        process.stdout.close()
+        process.wait()
 
 
 def _fail(client, count, address="10.0.0.1"):
@@ -520,6 +594,60 @@ def test_auth_rejected_logs_the_client_and_the_throttle_logs_once(client, caplog
     assert {r.client for r in rejected} == {"10.0.0.1"}
     assert len(throttled) == 1
     assert throttled[0].client == "10.0.0.1"
+
+
+@pytest.mark.parametrize(
+    "address, key",
+    [
+        ("10.0.0.1", "10.0.0.1"),
+        ("2001:db8:0:1:aaaa::1", "2001:db8:0:1::/64"),
+        ("::ffff:10.0.0.1", "10.0.0.1"),
+        ("fe80::1%eth0", "fe80::/64"),
+        ("unknown", "unknown"),
+    ],
+)
+def test_throttle_key(address, key):
+    assert throttle_key(address) == key
+
+
+def test_ipv6_failures_count_for_the_whole_64(client):
+    for host in range(20):
+        assert _fail(client, 1, f"2001:db8:0:1::{host:x}") == [401]
+    assert _fail(client, 1, "2001:db8:0:1:ffff::1") == [429]
+    assert _fail(client, 1, "2001:db8:0:2::1") == [401]
+
+
+def test_a_client_that_sends_slowly_is_disconnected(config, monkeypatch):
+    """Over real HTTP: every byte counts as activity, the age still ends it."""
+    from waitress.server import BaseWSGIServer, create_server
+
+    monkeypatch.setattr(BaseWSGIServer, "channel_class", RelayChannel)
+    monkeypatch.setattr("app.CHANNEL_TIMEOUT_SECONDS", 1)
+    monkeypatch.setattr("app.CONNECTION_MAX_SECONDS", 2)
+    server = create_server(
+        create_app(config), host="127.0.0.1", port=0,
+        channel_timeout=1, cleanup_interval=0.1, asyncore_loop_timeout=0.1,
+    )
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    start = time.monotonic()
+    try:
+        with socket.create_connection(("127.0.0.1", server.effective_port), timeout=0.2) as conn:
+            conn.sendall(b"GET /health HTTP/1.1\r\nX-Slow: ")
+            closed = False
+            while not closed and time.monotonic() - start < 6:
+                try:
+                    conn.sendall(b"a")
+                    closed = conn.recv(1) == b""
+                except TimeoutError:
+                    pass
+                except OSError:
+                    closed = True
+        assert closed
+        assert time.monotonic() - start > 1.5  # not cut off by the idle timeout
+    finally:
+        server.close()
+        thread.join(timeout=5)
 
 
 class _Clock:

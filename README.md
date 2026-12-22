@@ -94,8 +94,9 @@ docker run -d --name wol-relay --restart unless-stopped \
 
 The container starts as root only so the entrypoint can switch to `PUID:PGID`;
 the relay itself never runs as root, and `PUID`/`PGID` of `0` abort the start.
-Started with `--user`, the container runs as that user and ignores both. This
-image deliberately does not use the linuxserver.io base image (s6-overlay,
+Started with `--user`, the container runs as that user and ignores both; name
+a group too (`--user 1000:1000`), or Docker picks group `0`, which aborts the
+start as well. This image deliberately does not use the linuxserver.io base image (s6-overlay,
 docker mods): the relay is stateless, and the small Alpine image keeps
 `read_only` and a minimal set of capabilities.
 
@@ -117,7 +118,8 @@ enabled; otherwise the relay has no way to learn a target and refuses to
 start. An invalid value in any variable (a token that is too short or has
 whitespace or non-ASCII characters around or in it, a `WOL_LISTEN_HOST` that
 isn't an IP address) also aborts startup with a logged reason rather than
-failing on the first request. The container's health check asks on the
+failing on the first request; so does a listen address or port that is
+already taken (`listen_failed`). The container's health check asks on the
 address and port the relay listens on.
 
 ## Deployment
@@ -214,7 +216,6 @@ rest_command:
       Authorization: !secret wol_relay_auth
       Content-Type: application/json
     payload: '{"mac": "AA:BB:CC:DD:EE:FF"}'
-    verify_ssl: false
 ```
 
 A `rest_command` that still sends `X-Auth-Token` to `/wol` keeps working;
@@ -261,12 +262,15 @@ rejection.
 - The relay speaks plain HTTP. Keep it on a trusted network segment, or put a
   TLS-terminating reverse proxy in front of it.
 - The token is compared in constant time. Wrong tokens are counted per client
-  address: 20 in 15 minutes lock that address out with `429` (and a
-  `Retry-After` header, also for a correct token) until the oldest failure
-  leaves the window. The count is kept in memory, so a restart clears it.
+  address (IPv6: per /64 network): 20 in 15 minutes lock that address out with
+  `429` (and a `Retry-After` header, also for a correct token) until the oldest
+  failure leaves the window. The count is kept in memory, so a restart clears
+  it.
   Behind a reverse proxy every request comes from the proxy's address, so
   the limit then applies to all callers together. The limit slows guessing
   down but doesn't replace a long random secret.
+- A connection is closed after 10 s without data and after 20 s in any case,
+  so slow clients can't hold all connections for good.
 - A request body is limited to 4 KiB; anything bigger gets `413` before it is
   read. The `auth_rejected` log line names the client address; the lock-out
   is logged once per address and window (`auth_throttled`).

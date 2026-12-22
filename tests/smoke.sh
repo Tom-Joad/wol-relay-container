@@ -123,6 +123,12 @@ for ids in "4242 4343 4242:4343" "004242 0004343 4242:4343" "4294967294 42949672
     [[ $got == "$want" ]] || fail "PUID=$uid PGID=$gid ran as $got, not $want"
 done
 
+echo "== --user without a group stops with a message that names the fix"
+docker run -d --name "$NAME" "${HARDENING[@]}" --user 1000 -e WOL_AUTH_TOKEN="$TOKEN" "$IMAGE" >/dev/null
+wait_for_exit || fail "kept running with group 0"
+in_log '"event":"config_invalid".*--user 1000:1000' || fail "no hint to name a group"
+docker rm -f "$NAME" >/dev/null
+
 echo "== start"
 docker run -d --name "$NAME" "${HARDENING[@]}" -e PUID="$PUID" -e PGID="$PGID" \
     -e WOL_AUTH_TOKEN="$TOKEN" "$IMAGE" >/dev/null
@@ -169,5 +175,9 @@ sys.exit(1)
 PY
 
 if in_log "$TOKEN"; then fail "the token is in the log"; fi
+
+echo "== docker stop ends the relay cleanly, not with SIGKILL after 10 s"
+docker stop "$NAME" >/dev/null
+[[ $(docker inspect -f '{{.State.ExitCode}}' "$NAME") == 0 ]] || fail "docker stop didn't end the relay cleanly"
 
 echo "OK"

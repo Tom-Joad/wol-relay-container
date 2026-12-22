@@ -44,6 +44,10 @@ COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
 EXPOSE 8099
 
+# The relay is PID 1, where a signal without a handler is ignored: Python
+# handles SIGINT, not SIGTERM, and Docker would kill it after 10 s.
+STOPSIGNAL SIGINT
+
 # Asks on the address and port the relay really listens on (WOL_LISTEN_HOST,
 # empty settings falling back to the defaults).
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
