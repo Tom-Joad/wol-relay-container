@@ -1,6 +1,11 @@
 import dataclasses
 import logging
+import os
+import re
+import signal
 import socket
+import subprocess
+import sys
 import threading
 from pathlib import Path
 
@@ -489,6 +494,38 @@ def test_a_taken_port_is_one_log_line(monkeypatch, capsys):
     last = capsys.readouterr().out.splitlines()[-1]
     assert '"event":"listen_failed"' in last
     assert f"127.0.0.1:{port}" in last
+
+
+def test_the_stop_signal_of_the_image_ends_the_relay_cleanly():
+    """As PID 1 only a handled signal works, so dying from it isn't enough."""
+    root = Path(__file__).resolve().parent.parent
+    match = re.search(r"^STOPSIGNAL (\w+)$", (root / "Dockerfile").read_text(), re.MULTILINE)
+    stop_signal = signal.Signals[match[1] if match else "SIGTERM"]  # Docker's default
+    with socket.create_server(("127.0.0.1", 0)) as free:
+        port = free.getsockname()[1]
+    process = subprocess.Popen(
+        [sys.executable, "-c", "import os, app; os.geteuid = os.getegid = lambda: 1000; app.main()"],
+        cwd=root,
+        env={
+            **os.environ,
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "WOL_AUTH_TOKEN": TOKEN,
+            "WOL_LISTEN_HOST": "127.0.0.1",
+            "WOL_LISTEN_PORT": str(port),
+        },
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        for line in process.stdout:
+            if "Serving on" in line:
+                break
+        process.send_signal(stop_signal)
+        assert process.wait(timeout=8) == 0
+    finally:
+        process.kill()
+        process.stdout.close()
+        process.wait()
 
 
 def _fail(client, count, address="10.0.0.1"):

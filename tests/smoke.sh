@@ -176,4 +176,8 @@ PY
 
 if in_log "$TOKEN"; then fail "the token is in the log"; fi
 
+echo "== docker stop ends the relay cleanly, not with SIGKILL after 10 s"
+docker stop "$NAME" >/dev/null
+[[ $(docker inspect -f '{{.State.ExitCode}}' "$NAME") == 0 ]] || fail "docker stop didn't end the relay cleanly"
+
 echo "OK"
