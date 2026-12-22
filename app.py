@@ -19,6 +19,7 @@ from collections import deque
 from dataclasses import dataclass
 
 from flask import Flask, jsonify, request
+from waitress.channel import HTTPChannel
 from werkzeug.exceptions import HTTPException
 
 import logging_setup
@@ -58,6 +59,10 @@ THROTTLE_MAX_ADDRESSES = 4096
 # for 10 s is closed, checked every 5 s.
 CHANNEL_TIMEOUT_SECONDS = 10
 CLEANUP_INTERVAL_SECONDS = 5
+
+# A client that sends a byte every few seconds is never quiet, so a connection
+# is also closed at this age, unless a request is being answered.
+CONNECTION_MAX_SECONDS = 20
 
 # What binding the listen address fails with: port taken, address not on this
 # host, port below 1024 without the privilege.
@@ -255,6 +260,40 @@ class FailureThrottle:
             self._announced.discard(oldest)
 
 
+def throttle_key(address: str) -> str:
+    """What wrong tokens are counted for: an IPv4 address or an IPv6 /64.
+
+    An IPv6 host picks its addresses within its /64 freely, so counting single
+    ones would never lock it out.
+    """
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return address
+    if ip.version == 4:
+        return address
+    if ip.ipv4_mapped:  # ::ffff:192.168.1.20: one /64 would hold all of IPv4
+        return str(ip.ipv4_mapped)
+    return str(ipaddress.IPv6Network((int(ip), 64), strict=False))
+
+
+class RelayChannel(HTTPChannel):
+    """A waitress connection whose activity stops counting with age.
+
+    Waitress closes connections by their last activity only. Capping that
+    value makes its cleanup close one after ``CONNECTION_MAX_SECONDS``, too.
+    """
+
+    @property
+    def last_activity(self) -> float:
+        newest = self.creation_time + CONNECTION_MAX_SECONDS - CHANNEL_TIMEOUT_SECONDS
+        return min(self._last_activity, newest)
+
+    @last_activity.setter
+    def last_activity(self, value: float) -> None:
+        self._last_activity = value
+
+
 def create_app(config: Config | None = None) -> Flask:
     config = Config.from_env() if config is None else config
 
@@ -297,7 +336,8 @@ def create_app(config: Config | None = None) -> Flask:
 
     def wake(presented: str, path: str):
         client = request.remote_addr or "unknown"
-        retry_after, first = throttle.attempt(client)
+        key = throttle_key(client)
+        retry_after, first = throttle.attempt(key)
         if retry_after:
             if first:
                 LOG.warning("auth_throttled", extra={"client": client, "retry_after": retry_after})
@@ -307,7 +347,7 @@ def create_app(config: Config | None = None) -> Flask:
         if not _authorized(presented, config.auth_token):
             LOG.warning("auth_rejected", extra={"path": path, "client": client})
             return jsonify(error="unauthorized"), 401
-        throttle.succeeded(client)
+        throttle.succeeded(key)
 
         try:
             body = _read_body()
@@ -423,6 +463,9 @@ def health_url(config: Config) -> str:
 
 def main() -> None:
     from waitress import serve
+    from waitress.server import BaseWSGIServer
+
+    BaseWSGIServer.channel_class = RelayChannel  # serve() has no setting for it
 
     try:
         # The entrypoint refuses IDs that would be root; this checks the
