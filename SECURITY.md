@@ -36,6 +36,6 @@ cosign. To verify an image:
 
 ```bash
 cosign verify ghcr.io/tom-joad/wol-relay-container:latest \
-  --certificate-identity-regexp 'https://github.com/Tom-Joad/wol-relay-container/' \
+  --certificate-identity-regexp '^https://github.com/Tom-Joad/wol-relay-container/' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
