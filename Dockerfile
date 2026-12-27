@@ -1,5 +1,5 @@
 # Pinned by digest (a multi-arch index); Dependabot proposes new digests.
-FROM python:3.15-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
+FROM python:3.15-alpine@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b
 
 # image.source is what makes the GHCR package inherit the repository's
 # visibility instead of staying private on its own.
