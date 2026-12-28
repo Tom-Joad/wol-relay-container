@@ -3,6 +3,12 @@
 All notable changes to this project are listed here. Versions follow
 [semantic versioning](https://semver.org/).
 
+## [3.2.1] - 2026-12-28
+
+### Changed
+- Updated dependencies:
+  - python from `0f9552b` to `13776e2`
+
 ## [3.2.0] - 2026-12-22
 
 ### Security
@@ -283,6 +289,7 @@ a change that needs action when upgrading only comes with a new major version.
 - CI: actions updated to their Node 24 releases; the test job gets
   `pull-requests: read` so gitleaks works on pull requests.
 
+[3.2.1]: https://github.com/Tom-Joad/wol-relay-container/compare/v3.2.0...v3.2.1
 [3.2.0]: https://github.com/Tom-Joad/wol-relay-container/compare/v3.1.8...v3.2.0
 [3.1.8]: https://github.com/Tom-Joad/wol-relay-container/compare/v3.1.7...v3.1.8
 [3.1.7]: https://github.com/Tom-Joad/wol-relay-container/compare/v3.1.6...v3.1.7
