@@ -3,6 +3,12 @@
 All notable changes to this project are listed here. Versions follow
 [semantic versioning](https://semver.org/).
 
+## [3.2.2] - 2026-12-30
+
+### Changed
+- Updated distribution packages, picked up by rebuilding the image:
+  - `musl` 1.2.6-r9
+
 ## [3.2.1] - 2026-12-28
 
 ### Changed
@@ -289,6 +295,7 @@ a change that needs action when upgrading only comes with a new major version.
 - CI: actions updated to their Node 24 releases; the test job gets
   `pull-requests: read` so gitleaks works on pull requests.
 
+[3.2.2]: https://github.com/Tom-Joad/wol-relay-container/compare/v3.2.1...v3.2.2
 [3.2.1]: https://github.com/Tom-Joad/wol-relay-container/compare/v3.2.0...v3.2.1
 [3.2.0]: https://github.com/Tom-Joad/wol-relay-container/compare/v3.1.8...v3.2.0
 [3.1.8]: https://github.com/Tom-Joad/wol-relay-container/compare/v3.1.7...v3.1.8
