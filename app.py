@@ -27,7 +27,7 @@ from wol import normalize_mac, send_magic_packet
 
 LOG = logging.getLogger("wol-relay")
 
-VERSION = "3.2.2"
+VERSION = "3.2.3"
 
 AUTH_HEADER = "X-Auth-Token"
 
